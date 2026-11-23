@@ -1,0 +1,18 @@
+[project]
+name = "projet-velo"
+version = "0.1.0"
+description = "Application CLI de suivi des stations de vélos"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = []
+
+[project.scripts]
+velo = "velo.main:main"
+
+[build-system]
+requires = ["uv_build>=0.12.23,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "velo"
+module-root = "src"
