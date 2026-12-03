@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Application CLI de suivi des stations de vélos"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "pyyaml>=6.0.4",
+]
 
 [project.scripts]
 velo = "velo.main:main"
@@ -16,3 +18,9 @@ build-backend = "uv_build"
 [tool.uv.build-backend]
 module-name = "velo"
 module-root = "src"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
