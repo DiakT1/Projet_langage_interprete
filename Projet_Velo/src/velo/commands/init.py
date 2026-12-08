@@ -12,7 +12,6 @@ from velo.services.api_service import (
 )
 from velo.utils.config import (
     default_config,
-    get_config_dir,
     get_config_path,
     get_data_dir,
 )
@@ -26,7 +25,7 @@ def init_command(force: bool = False) -> int:
 
     try:
         # Création des dossiers nécessaires.
-        get_config_dir().mkdir(parents=True, exist_ok=True)
+        config_path.parent.mkdir(parents=True, exist_ok=True)
         get_data_dir().mkdir(parents=True, exist_ok=True)
 
         # Ne pas écraser une configuration existante sans --force.

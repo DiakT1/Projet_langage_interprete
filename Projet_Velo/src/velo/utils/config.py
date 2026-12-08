@@ -1,25 +1,16 @@
 
 """Gestion de la configuration de Vélo."""
 
-import os
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 
-def get_config_dir() -> Path:
-    """Retourne le dossier de configuration de Vélo."""
-    if os.name == "nt":
-        appdata = os.environ.get("APPDATA")
-        if appdata:
-            return Path(appdata) / "velo"
-
-    return Path.home() / ".config" / "velo"
-
-
 def get_data_dir() -> Path:
-    """Retourne le dossier des données de Vélo."""
+    """Retourne le dossier personnel de stockage des données de Vélo."""
+    import os
+
     if os.name == "nt":
         local_appdata = os.environ.get("LOCALAPPDATA")
         if local_appdata:
@@ -29,8 +20,9 @@ def get_data_dir() -> Path:
 
 
 def get_config_path() -> Path:
-    """Retourne le chemin du fichier config.yaml."""
-    return get_config_dir() / "config.yaml"
+    """Retourne le chemin du fichier de configuration du projet."""
+    project_dir = Path(__file__).resolve().parents[3]
+    return project_dir / "data" / "config.yaml"
 
 
 def default_config() -> dict[str, Any]:
