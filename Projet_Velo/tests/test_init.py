@@ -1,7 +1,7 @@
 
 """Tests de la commande d'initialisation."""
 
-import yaml
+import yaml  # noqa: I001
 
 from velo.commands import init as init_module
 from velo.services.api_service import GBFSError
@@ -29,15 +29,10 @@ def fake_feeds():
 
 def setup_init(monkeypatch, tmp_path):
     """Prépare un environnement temporaire pour init."""
-    config_dir = tmp_path / "config"
-    data_dir = tmp_path / "data"
+    config_dir = tmp_path / "data"
+    data_dir = tmp_path / "local_data"
     config_path = config_dir / "config.yaml"
 
-    monkeypatch.setattr(
-        init_module,
-        "get_config_dir",
-        lambda: config_dir,
-    )
     monkeypatch.setattr(
         init_module,
         "get_data_dir",
