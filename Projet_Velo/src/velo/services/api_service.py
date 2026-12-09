@@ -2,7 +2,6 @@
 """Gestion des communications avec l'API GBFS."""
 
 import json
-import requests
 import logging
 from pathlib import Path
 from typing import Any
@@ -358,18 +357,3 @@ def save_static_feeds(
 # src/velo/services/api_service.py
 
 
-STATION_STATUS_URL = (
-    "https://media.ilevia.fr/opendata/station_status.json"
-)
-
-
-def get_station_status():
-
-    response = requests.get(
-        STATION_STATUS_URL,
-        timeout=10
-    )
-
-    response.raise_for_status()
-
-    return response.json()
