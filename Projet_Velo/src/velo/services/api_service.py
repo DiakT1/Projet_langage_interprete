@@ -355,5 +355,23 @@ def save_static_feeds(
         ) from exc
 
 # src/velo/services/api_service.py
+# src/velo/services/api_service.py
 
+import requests
+
+STATION_STATUS_URL = (
+    "https://media.ilevia.fr/opendata/station_status.json"
+)
+
+
+def get_station_status():
+
+    response = requests.get(
+        STATION_STATUS_URL,
+        timeout=10
+    )
+
+    response.raise_for_status()
+
+    return response.json()
 
