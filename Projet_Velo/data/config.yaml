@@ -14,3 +14,6 @@ dashboard:
   refresh_seconds: 60
 logging:
   level: INFO
+
+
+  
