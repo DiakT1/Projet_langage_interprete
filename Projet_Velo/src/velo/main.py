@@ -56,6 +56,81 @@ def main() -> int:
         return refresh_command()
 
     return 0
+"""Point d'entrée des trois parties du projet vélo.
+
+Placer ce fichier dans src.
+Les fichiers status.py, station.py et alerts.py sont dans src/commands.
+Le fichier config.yaml reste à la racine du projet, au-dessus de src.
+
+Depuis la racine du projet :
+    python src/main.py status
+    python src/main.py station list
+    python src/main.py station search "gare"
+    python src/main.py station show 2
+    python src/main.py alerts --low-bikes 2 --low-docks 2
+"""
+
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+
+# Les chemins partent de main.py, même si le terminal est dans un autre dossier.
+DOSSIER_SRC = Path(__file__).resolve().parent
+DOSSIER_COMMANDS = DOSSIER_SRC / "commands"
+CONFIG = DOSSIER_SRC.parent / "config.yaml"
+
+FICHIERS = {
+    "status": "status.py",
+    "statut": "status.py",  # On accepte aussi l'orthographe française.
+    "station": "station.py",
+    "alerts": "alerts.py",
+}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Projet vélo : statut du réseau, stations et alertes.",
+        epilog="Exemple : python src/main.py station search \"gare\"",
+    )
+    parser.add_argument(
+        "commande", nargs="?", choices=FICHIERS,
+        help="Partie du projet à lancer",
+    )
+    parser.add_argument(
+        "arguments", nargs=argparse.REMAINDER,
+        help="Arguments de cette partie : list, search, show, seuils...",
+    )
+    args = parser.parse_args()
+
+    if args.commande is None:
+        parser.print_help()
+        return 0
+
+    fichier = DOSSIER_COMMANDS / FICHIERS[args.commande]
+    if not fichier.is_file():
+        parser.exit(1, f"Erreur : {fichier.name} est absent du dossier {DOSSIER_COMMANDS}.\n")
+
+    arguments = args.arguments
+    if args.commande in ("station", "alerts"):
+        # Respecter un chemin de configuration fourni par l'utilisateur.
+        config_precisee = any(
+            arg == "--config" or arg.startswith("--config=") for arg in arguments
+        )
+        if not config_precisee:
+            arguments = ["--config", str(CONFIG), *arguments]
+
+    # Chaque fichier garde ses calculs, ses options et sa propre fonction main.
+    # sys.executable utilise le même Python, y compris dans un environnement uv.
+    try:
+        resultat = subprocess.run([sys.executable, str(fichier), *arguments])
+        return resultat.returncode
+    except OSError as erreur:
+        parser.exit(1, f"Impossible de lancer {fichier.name} : {erreur}\n")
+    except KeyboardInterrupt:
+        return 130
+
 
 
 if __name__ == "__main__":
