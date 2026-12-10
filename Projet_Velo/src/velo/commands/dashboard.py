@@ -1,4 +1,3 @@
-
 import time
 
 from velo.services.dashboard_service import get_dashboard_data

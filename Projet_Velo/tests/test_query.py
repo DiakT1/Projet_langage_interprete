@@ -1,10 +1,13 @@
 from datetime import datetime
 
+import pytest
+
 from velo.commands.query import (
     compute_avg_bikes,
     compute_avg_docks,
     compute_empty_rate,
     compute_full_rate,
+    compute_metric,
     filter_date,
     filter_days,
     filter_hours,
@@ -12,185 +15,112 @@ from velo.commands.query import (
     filter_station,
     filter_weekdays,
     filter_weekend,
-    get_period_timestamps,
     group_metric_by_station,
-    query_period,
     top_stations,
 )
-from velo.services.history_service import load_records
 
 
-records = load_records()
+@pytest.fixture
+def records():
+    """Créer des données de test contrôlées."""
+    return [
+        {
+            "timestamp": "2026-11-26T10:00:00",
+            "station_id": "36",
+            "bikes": "5",
+            "docks": "10",
+        },
+        {
+            "timestamp": "2026-11-26T14:00:00",
+            "station_id": "36",
+            "bikes": "0",
+            "docks": "15",
+        },
+        {
+            "timestamp": "2026-11-28T10:00:00",
+            "station_id": "42",
+            "bikes": "10",
+            "docks": "0",
+        },
+    ]
 
-print("\n====================")
-print("METRIQUES")
-print("====================")
 
-print(
-    "avg_bikes =",
-    compute_avg_bikes(records)
-)
+def test_compute_avg_bikes(records):
+    assert compute_avg_bikes(records) == 5
 
-print(
-    "avg_docks =",
-    compute_avg_docks(records)
-)
 
-print(
-    "empty_rate =",
-    compute_empty_rate(records)
-)
+def test_compute_avg_docks(records):
+    assert compute_avg_docks(records) == pytest.approx(25 / 3)
 
-print(
-    "full_rate =",
-    compute_full_rate(records)
-)
 
-print("\n====================")
-print("FILTER STATION")
-print("====================")
+def test_compute_empty_rate(records):
+    assert compute_empty_rate(records) == pytest.approx(100 / 3)
 
-station_records = filter_station(
-    records,
-    36
-)
 
-print(
-    "station 36 avg_bikes =",
-    compute_avg_bikes(station_records)
-)
+def test_compute_full_rate(records):
+    assert compute_full_rate(records) == pytest.approx(100 / 3)
 
-print("\n====================")
-print("FILTER DATE")
-print("====================")
 
-date_records = filter_date(
-    records,
-    "2026-11-26"
-)
+def test_compute_metrics_with_empty_records():
+    assert compute_avg_bikes([]) == 0
+    assert compute_avg_docks([]) == 0
+    assert compute_empty_rate([]) == 0
+    assert compute_full_rate([]) == 0
 
-print(
-    "avg_bikes =",
-    compute_avg_bikes(date_records)
-)
 
-print("\n====================")
-print("FILTER INTERVAL")
-print("====================")
+def test_filter_station(records):
+    result = filter_station(records, 36)
+    assert len(result) == 2
 
-interval_records = filter_interval(
-    records,
-    datetime(2026, 11, 26),
-    datetime(2026, 11, 27)
-)
 
-print(
-    "avg_bikes =",
-    compute_avg_bikes(interval_records)
-)
+def test_filter_date(records):
+    result = filter_date(records, "2026-11-26")
+    assert len(result) == 2
 
-print("\n====================")
-print("FILTER HOURS")
-print("====================")
 
-hour_records = filter_hours(
-    records,
-    0,
-    23
-)
-
-print(
-    "avg_bikes =",
-    compute_avg_bikes(hour_records)
-)
-
-print("\n====================")
-print("FILTER WEEKEND")
-print("====================")
-
-weekend_records = filter_weekend(
-    records
-)
-
-print(
-    "Nombre lignes =",
-    len(weekend_records)
-)
-
-print("\n====================")
-print("FILTER WEEKDAYS")
-print("====================")
-
-weekday_records = filter_weekdays(
-    records
-)
-
-print(
-    "Nombre lignes =",
-    len(weekday_records)
-)
-
-print("\n====================")
-print("FILTER DAYS")
-print("====================")
-
-days_records = filter_days(
-    records,
-    ["thursday"]
-)
-
-print(
-    "Nombre lignes =",
-    len(days_records)
-)
-
-print("\n====================")
-print("GROUP BY STATION")
-print("====================")
-
-groups = group_metric_by_station(
-    records,
-    "avg_bikes"
-)
-
-print(
-    groups[:5]
-)
-
-print("\n====================")
-print("TOP STATIONS")
-print("====================")
-
-top = top_stations(
-    records,
-    "avg_bikes",
-    5
-)
-
-for station_id, value in top:
-
-    print(
-        station_id,
-        round(value, 2)
+def test_filter_interval(records):
+    result = filter_interval(
+        records,
+        datetime(2026, 11, 26, 9, 0),
+        datetime(2026, 11, 26, 15, 0),
     )
+    assert len(result) == 2
 
-print("\n====================")
-print("PERIOD")
-print("====================")
 
-query_period(
-    1,
-    "avg_bikes"
-)
+def test_filter_hours(records):
+    result = filter_hours(records, 9, 11)
+    assert len(result) == 2
 
-print("\n====================")
-print("GET PERIOD")
-print("====================")
 
-period = get_period_timestamps(
-    1
-)
+def test_filter_weekend(records):
+    result = filter_weekend(records)
+    assert len(result) == 1
 
-print(
-    f"{len(period)} timestamps"
-)
+
+def test_filter_weekdays(records):
+    result = filter_weekdays(records)
+    assert len(result) == 2
+
+
+def test_filter_days(records):
+    result = filter_days(records, ["thursday"])
+    assert len(result) == 2
+
+
+def test_group_metric_by_station(records):
+    result = group_metric_by_station(records, "avg_bikes")
+
+    assert len(result) == 2
+    assert (36, 2.5) in result
+    assert (42, 10.0) in result
+
+
+def test_top_stations(records):
+    result = top_stations(records, "avg_bikes", 1)
+
+    assert result == [(42, 10.0)]
+
+
+def test_unknown_metric(records):
+    with pytest.raises(ValueError):
+        compute_metric("unknown", records)

@@ -98,3 +98,29 @@ def load_config() -> dict[str, Any]:
         raise ValueError("Réglage invalide : data.folder")
 
     return config
+
+def get_refresh_interval() -> int:
+    """Retourne l'intervalle d'actualisation du dashboard."""
+    config = load_config()
+
+    dashboard = config.get("dashboard", {})
+
+    if not isinstance(dashboard, dict):
+        raise TypeError(
+            "La section dashboard doit être un dictionnaire."
+        )
+
+    interval = dashboard.get("refresh_seconds", 60)
+
+    if type(interval) is not int:
+        raise TypeError(
+            "L'intervalle d'actualisation doit être un entier."
+        )
+
+    if interval < 60:
+        raise ValueError(
+            "L'intervalle minimum est de 60 secondes."
+        )
+
+    return interval
+

@@ -358,19 +358,6 @@ def top_stations(
 
     return results[:top_n]
 
-
-def query_avg_bikes():
-
-    records = load_records()
-
-    avg = compute_avg_bikes(
-        records
-    )
-
-    print(
-        f"Moyenne des vélos disponibles : "
-        f"{avg:.2f}"
-    )
 def get_period_timestamps(
     period_number
 ):

@@ -5,7 +5,7 @@ import time
 from datetime import datetime, timedelta
 
 from velo.models.snapshot import Snapshot
-from velo.services.api_services import get_station_status
+from velo.services.api_service import get_station_status
 from velo.services.history_service import save_snapshot
 
 

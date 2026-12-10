@@ -1,448 +1,407 @@
-
-"""Point d'entrée de l'application Vélo."""
+"""Point d'entrée principal de l'application Vélo."""
 
 import argparse
 import logging
-
-from velo.commands.init import init_command
-from velo.commands.refresh import refresh_command
-
-
-def configure_logging() -> None:
-    """Configure les messages de journalisation."""
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s - %(levelname)s - %(message)s",
-    )
-
-
-def main() -> int:
-    """Analyse les arguments et exécute la commande demandée."""
-    configure_logging()
-
-    parser = argparse.ArgumentParser(
-        prog="velo",
-        description="Outil de suivi du réseau de vélos V'Lille.",
-    )
-
-    subparsers = parser.add_subparsers(
-        dest="command",
-        required=True,
-    )
-
-    # Commande init
-    init_parser = subparsers.add_parser(
-        "init",
-        help="Initialiser l'application Vélo.",
-    )
-    init_parser.add_argument(
-        "--force",
-        action="store_true",
-        help="Remplacer la configuration existante.",
-    )
-
-    # Commande refresh
-    subparsers.add_parser(
-        "refresh",
-        help="Actualiser les données statiques du réseau.",
-    )
-
-    args = parser.parse_args()
-
-    if args.command == "init":
-        return init_command(force=args.force)
-
-    if args.command == "refresh":
-        return refresh_command()
-
-    return 0
-"""Point d'entrée des trois parties du projet vélo.
-
-Placer ce fichier dans src.
-Les fichiers status.py, station.py et alerts.py sont dans src/commands.
-Le fichier config.yaml reste à la racine du projet, au-dessus de src.
-
-Depuis la racine du projet :
-    python src/main.py status
-    python src/main.py station list
-    python src/main.py station search "gare"
-    python src/main.py station show 2
-    python src/main.py alerts --low-bikes 2 --low-docks 2
-"""
-
-import argparse
-import subprocess
-import sys
+from datetime import datetime
 from pathlib import Path
 
-
-# Les chemins partent de main.py, même si le terminal est dans un autre dossier.
-DOSSIER_SRC = Path(__file__).resolve().parent
-DOSSIER_COMMANDS = DOSSIER_SRC / "commands"
-CONFIG = DOSSIER_SRC.parent / "config.yaml"
-
-FICHIERS = {
-    "status": "status.py",
-    "statut": "status.py",  # On accepte aussi l'orthographe française.
-    "station": "station.py",
-    "alerts": "alerts.py",
-}
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Projet vélo : statut du réseau, stations et alertes.",
-        epilog="Exemple : python src/main.py station search \"gare\"",
-    )
-    parser.add_argument(
-        "commande", nargs="?", choices=FICHIERS,
-        help="Partie du projet à lancer",
-    )
-    parser.add_argument(
-        "arguments", nargs=argparse.REMAINDER,
-        help="Arguments de cette partie : list, search, show, seuils...",
-    )
-    args = parser.parse_args()
-
-    if args.commande is None:
-        parser.print_help()
-        return 0
-
-    fichier = DOSSIER_COMMANDS / FICHIERS[args.commande]
-    if not fichier.is_file():
-        parser.exit(1, f"Erreur : {fichier.name} est absent du dossier {DOSSIER_COMMANDS}.\n")
-
-    arguments = args.arguments
-    if args.commande in ("station", "alerts"):
-        # Respecter un chemin de configuration fourni par l'utilisateur.
-        config_precisee = any(
-            arg == "--config" or arg.startswith("--config=") for arg in arguments
-        )
-        if not config_precisee:
-            arguments = ["--config", str(CONFIG), *arguments]
-
-    # Chaque fichier garde ses calculs, ses options et sa propre fonction main.
-    # sys.executable utilise le même Python, y compris dans un environnement uv.
-    try:
-        resultat = subprocess.run([sys.executable, str(fichier), *arguments])
-        return resultat.returncode
-    except OSError as erreur:
-        parser.exit(1, f"Impossible de lancer {fichier.name} : {erreur}\n")
-    except KeyboardInterrupt:
-        return 130
-
-
-import argparse
-
-from velo.commands.favorites import run_favorites
-from velo.commands.dashboard import run_dashboard
-
-
-def main():
-    parser = argparse.ArgumentParser(
-        prog="velo",
-        description="Application de gestion des stations vélo"
-    )
-
-    subparsers = parser.add_subparsers(dest="command")
-
-    # Commande favorites
-    favorites_parser = subparsers.add_parser(
-        "favorites",
-        help="Gérer les stations favorites"
-    )
-
-    favorites_subparsers = favorites_parser.add_subparsers(dest="action")
-
-    favorites_subparsers.add_parser(
-        "list",
-        help="Afficher les favoris"
-    )
-
-    add_parser = favorites_subparsers.add_parser(
-        "add",
-        help="Ajouter un favori"
-    )
-    add_parser.add_argument("station_id")
-
-    remove_parser = favorites_subparsers.add_parser(
-        "remove",
-        help="Supprimer un favori"
-    )
-    remove_parser.add_argument("station_id")
-
-    # Commande dashboard
-    dashboard_parser = subparsers.add_parser(
-        "dashboard",
-        help="Afficher le tableau de bord"
-    )
-
-    dashboard_parser.add_argument(
-        "--refresh",
-        type=int,
-        default=None,
-        help="Intervalle d'actualisation en secondes"
-    )
-
-    args = parser.parse_args()
-
-    if args.command == "favorites":
-        run_favorites(args)
-
-    elif args.command == "dashboard":
-        run_dashboard(args)
-
-    else:
-        parser.print_help()
-
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
-import argparse
-from datetime import datetime
-
+from velo.commands.alerts import afficher_alertes, entier_positif
 from velo.commands.collect import (
     collect_duration,
     collect_loop,
     collect_once,
     collect_until,
 )
-
-from velo.commands.history import (
-    show_history,
-)
-
+from velo.commands.dashboard import run_dashboard
+from velo.commands.favorites import run_favorites
+from velo.commands.history import show_history
+from velo.commands.init import init_command
 from velo.commands.query import (
     compute_metric,
     filter_date,
-    filter_hours,
     filter_interval,
     filter_period,
     filter_station,
+    filter_weekdays,
+    filter_weekend,
     get_period_timestamps,
     load_records,
     top_stations,
 )
+from velo.commands.refresh import refresh_command
+from velo.commands.station import (
+    afficher_nombre,
+    charger_reseau,
+    lire_config,
+)
+from velo.commands.status import afficher_resume
 
 
-def main():
+logger = logging.getLogger(__name__)
 
+# Racine du projet : Projet_Velo/
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+CONFIG_PATH = PROJECT_ROOT / "data" / "config.yaml"
+
+
+def creer_parser() -> argparse.ArgumentParser:
+    """Construit l'ensemble des commandes de l'application."""
     parser = argparse.ArgumentParser(
-        prog="velo"
+        prog="velo",
+        description="Application de consultation du réseau de vélos.",
     )
 
-    subparsers = parser.add_subparsers(
-        dest="command"
+    commandes = parser.add_subparsers(dest="commande", required=True)
+
+    # Initialisation
+    init_parser = commandes.add_parser(
+        "init",
+        help="Initialiser l'application.",
+    )
+    init_parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Forcer la réinitialisation.",
     )
 
-    # ------------------
-    # COLLECT
-    # ------------------
-
-    collect_parser = (
-        subparsers.add_parser(
-            "collect"
-        )
+    # Actualisation des données
+    commandes.add_parser(
+        "refresh",
+        help="Actualiser les données du réseau.",
     )
 
+    # État général du réseau
+    commandes.add_parser(
+        "status",
+        help="Afficher le résumé du réseau.",
+    )
+
+    # Consultation des stations
+    station_parser = commandes.add_parser(
+        "station",
+        help="Afficher les stations du réseau.",
+    )
+    station_parser.add_argument(
+        "identifiant",
+        nargs="?",
+        help="Identifiant d'une station précise.",
+    )
+
+    # Alertes
+    alerts_parser = commandes.add_parser(
+        "alerts",
+        help="Afficher les alertes du réseau.",
+    )
+    alerts_parser.add_argument(
+        "--low-bikes",
+        type=entier_positif,
+        help="Seuil de vélos disponibles.",
+    )
+    alerts_parser.add_argument(
+        "--low-docks",
+        type=entier_positif,
+        help="Seuil de places libres.",
+    )
+
+    # Favoris
+    favorites_parser = commandes.add_parser(
+        "favorites",
+        help="Gérer les stations favorites.",
+    )
+    favorites_actions = favorites_parser.add_subparsers(
+        dest="action",
+        required=True,
+    )
+
+    favorites_actions.add_parser("list", help="Afficher les favoris.")
+
+    add_parser = favorites_actions.add_parser(
+        "add",
+        help="Ajouter une station aux favoris.",
+    )
+    add_parser.add_argument("station_id")
+
+    remove_parser = favorites_actions.add_parser(
+        "remove",
+        help="Supprimer une station des favoris.",
+    )
+    remove_parser.add_argument("station_id")
+
+    # Tableau de bord
+    dashboard_parser = commandes.add_parser(
+        "dashboard",
+        help="Afficher le tableau de bord.",
+    )
+    dashboard_parser.add_argument(
+        "--refresh",
+        help="Actualiser les données avant l'affichage.",
+    )
+
+    # Collecte de données
+    collect_parser = commandes.add_parser(
+        "collect",
+        help="Enregistrer des relevés du réseau.",
+    )
     collect_parser.add_argument(
         "--once",
-        action="store_true"
+        action="store_true",
+        help="Effectuer un seul relevé.",
     )
-
     collect_parser.add_argument(
         "--interval",
         type=int,
-        default=60
+        default=300,
+        help="Intervalle entre deux relevés, en secondes (minimum 60).",
     )
 
-    collect_parser.add_argument(
+    collect_mode = collect_parser.add_mutually_exclusive_group()
+    collect_mode.add_argument(
         "--duration",
-        type=int
+        type=int,
+        help="Durée totale de la collecte, en secondes.",
+    )
+    collect_mode.add_argument(
+        "--until",
+        type=datetime.fromisoformat,
+        help="Date et heure de fin au format ISO.",
     )
 
-    collect_parser.add_argument(
-        "--until"
+    # Historique
+    commandes.add_parser(
+        "history",
+        help="Afficher les périodes de collecte enregistrées.",
     )
 
-    # ------------------
-    # HISTORY
-    # ------------------
-
-    subparsers.add_parser(
-        "history"
+    # Requêtes sur l'historique
+    query_parser = commandes.add_parser(
+        "query",
+        help="Analyser les données historiques.",
     )
-
-    # ------------------
-    # QUERY
-    # ------------------
-
-    query_parser = (
-        subparsers.add_parser(
-            "query"
-        )
-    )
-
     query_parser.add_argument(
         "--metric",
-        required=True
+        choices=("avg_bikes", "avg_docks", "empty_rate", "full_rate"),
+        default="avg_bikes",
+        help="Indicateur à calculer.",
     )
-
     query_parser.add_argument(
         "--station",
-        type=int
+        type=int,
+        help="Filtrer sur une station.",
     )
-
     query_parser.add_argument(
-        "--date"
+        "--date",
+        help="Filtrer sur une date (AAAA-MM-JJ).",
     )
-
     query_parser.add_argument(
-        "--from-date"
+        "--from-date",
+        type=datetime.fromisoformat,
+        help="Début de la période au format ISO.",
     )
-
     query_parser.add_argument(
-        "--to-date"
+        "--to-date",
+        type=datetime.fromisoformat,
+        help="Fin de la période au format ISO.",
     )
-
     query_parser.add_argument(
         "--period",
-        type=int
+        type=int,
+        help="Numéro de la période historique.",
     )
-
+    query_parser.add_argument(
+        "--weekend",
+        action="store_true",
+        help="Limiter les résultats aux week-ends.",
+    )
+    query_parser.add_argument(
+        "--weekdays",
+        action="store_true",
+        help="Limiter les résultats aux jours de semaine.",
+    )
     query_parser.add_argument(
         "--top",
-        type=int
+        type=int,
+        help="Afficher les N stations les mieux classées.",
     )
 
-    args = parser.parse_args()
+    return parser
 
-    # ==================
-    # COLLECT
-    # ==================
 
-    if args.command == "collect":
+def executer_station(identifiant: str | None) -> None:
+    """Affiche toutes les stations ou une station précise."""
+    config = lire_config(CONFIG_PATH)
+    reseau = charger_reseau(config)
 
-        if args.once:
+    print(f"{reseau['nom']} — données du {reseau['date']}")
 
-            collect_once()
+    stations = reseau["stations"]
 
-        elif args.duration:
+    if identifiant is not None:
+        stations = [station for station in stations if station["id"] == identifiant]
 
-            collect_duration(
-                args.interval,
-                args.duration
-            )
+        if not stations:
+            raise ValueError(f"Station inconnue : {identifiant}")
 
-        elif args.until:
+    if not stations:
+        print("Aucune station trouvée.")
+        return
 
-            collect_until(
-                args.interval,
-                datetime.fromisoformat(
-                    args.until
-                )
-            )
+    largeur = max(2, max(len(str(station["id"])) for station in stations))
 
-        else:
+    print(f"{'ID':<{largeur}}  Station | Vélos | Places")
 
-            collect_loop(
-                args.interval
-            )
+    for station in stations:
+        print(
+            f"{station['id']!s:<{largeur}}  "
+            f"{station['nom']} | "
+            f"{afficher_nombre(station['velos'])} | "
+            f"{afficher_nombre(station['places'])}"
+        )
 
-    # ==================
-    # HISTORY
-    # ==================
 
-    elif args.command == "history":
+def executer_alertes(args: argparse.Namespace) -> None:
+    """Affiche les alertes avec les seuils de la configuration."""
+    config = lire_config(CONFIG_PATH)
+    seuils = config.get("alerts", {})
 
+    low_bikes = (
+        args.low_bikes if args.low_bikes is not None else seuils.get("low_bikes", 2)
+    )
+    low_docks = (
+        args.low_docks if args.low_docks is not None else seuils.get("low_docks", 2)
+    )
+
+    reseau = charger_reseau(config)
+    afficher_alertes(reseau, low_bikes, low_docks)
+
+
+def executer_collecte(args: argparse.Namespace) -> None:
+    """Lance le mode de collecte demandé."""
+    if args.interval < 60:
+        raise ValueError("L'intervalle minimum est de 60 secondes.")
+
+    if args.duration is not None and args.duration <= 0:
+        raise ValueError("La durée doit être strictement positive.")
+
+    if args.once:
+        collect_once()
+    elif args.duration is not None:
+        collect_duration(args.interval, args.duration)
+    elif args.until is not None:
+        collect_until(args.interval, args.until)
+    else:
+        collect_loop(args.interval)
+
+
+def executer_requete(args: argparse.Namespace) -> None:
+    """Applique les filtres et calcule l'indicateur demandé."""
+    if args.from_date is not None and args.to_date is None:
+        raise ValueError("--from-date doit être accompagné de --to-date.")
+
+    if args.to_date is not None and args.from_date is None:
+        raise ValueError("--to-date doit être accompagné de --from-date.")
+
+    if args.from_date is not None and args.from_date > args.to_date:
+        raise ValueError("La date de début doit précéder la date de fin.")
+
+    if args.weekend and args.weekdays:
+        raise ValueError("Choisissez --weekend ou --weekdays, pas les deux.")
+
+    if args.top is not None and args.top <= 0:
+        raise ValueError("--top doit être strictement positif.")
+
+    records = load_records()
+
+    if args.station is not None:
+        records = filter_station(records, args.station)
+
+    if args.date is not None:
+        records = filter_date(records, args.date)
+
+    if args.from_date is not None and args.to_date is not None:
+        records = filter_interval(records, args.from_date, args.to_date)
+
+    if args.weekend:
+        records = filter_weekend(records)
+
+    if args.weekdays:
+        records = filter_weekdays(records)
+
+    if args.period is not None:
+        timestamps = get_period_timestamps(args.period)
+        records = filter_period(records, timestamps)
+
+    if not records:
+        print("Aucune donnée ne correspond aux critères.")
+        return
+
+    if args.top is not None:
+        resultats = top_stations(records, args.metric, args.top)
+
+        print(f"Top {args.top} stations — {args.metric}")
+
+        for rang, (station_id, valeur) in enumerate(resultats, start=1):
+            print(f"{rang}. Station {station_id} : {valeur:.2f}")
+
+        return
+
+    resultat = compute_metric(args.metric, records)
+    print(f"{args.metric} : {resultat:.2f}")
+
+
+def executer_commande(args: argparse.Namespace) -> None:
+    """Exécute la commande choisie par l'utilisateur."""
+    if args.commande == "init":
+        init_command(args)
+
+    elif args.commande == "refresh":
+        refresh_command(args)
+
+    elif args.commande == "status":
+        config = lire_config(CONFIG_PATH)
+        afficher_resume(charger_reseau(config))
+
+    elif args.commande == "station":
+        executer_station(args.identifiant)
+
+    elif args.commande == "alerts":
+        executer_alertes(args)
+
+    elif args.commande == "favorites":
+        run_favorites(args)
+
+    elif args.commande == "dashboard":
+        run_dashboard(args)
+
+    elif args.commande == "collect":
+        executer_collecte(args)
+
+    elif args.commande == "history":
         show_history()
 
-    # ==================
-    # QUERY
-    # ==================
+    elif args.commande == "query":
+        executer_requete(args)
 
-    elif args.command == "query":
 
-        records = load_records()
+def main() -> int:
+    """Point d'entrée principal de l'application."""
+    parser = creer_parser()
+    args = parser.parse_args()
 
-        if args.station:
+    try:
+        executer_commande(args)
+    except KeyboardInterrupt:
+        logger.warning("Opération interrompue par l'utilisateur.")
+        return 130
+    except (OSError, ValueError, KeyError, TypeError, IndexError) as erreur:
+        logger.error("%s", erreur)
+        return 1
 
-            records = filter_station(
-                records,
-                args.station
-            )
-
-        if args.date:
-
-            records = filter_date(
-                records,
-                args.date
-            )
-
-        if (
-            args.from_date
-            and args.to_date
-        ):
-
-            records = filter_interval(
-                records,
-                datetime.fromisoformat(
-                    args.from_date
-                ),
-                datetime.fromisoformat(
-                    args.to_date
-                ),
-            )
-
-        if args.period:
-
-            timestamps = (
-                get_period_timestamps(
-                    args.period
-                )
-            )
-
-            records = filter_period(
-                records,
-                timestamps
-            )
-
-        if args.top:
-
-            results = top_stations(
-                records,
-                args.metric,
-                args.top
-            )
-
-            print()
-
-            print(
-                f"TOP {args.top}"
-            )
-
-            for station_id, value in results:
-
-                print(
-                    f"{station_id}: "
-                    f"{value:.2f}"
-                )
-
-        else:
-
-            value = compute_metric(
-                args.metric,
-                records
-            )
-
-            print()
-
-            print(
-                f"{args.metric} = "
-                f"{value:.2f}"
-            )
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    logging.basicConfig(
+        level=logging.WARNING,
+        format="%(levelname)s : %(message)s",
+    )
+    raise SystemExit(main())
